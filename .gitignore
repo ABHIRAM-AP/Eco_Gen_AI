@@ -4,3 +4,4 @@ ecogen.db
 __pycache__/
 *.py[cod]
 .venv/
+venv

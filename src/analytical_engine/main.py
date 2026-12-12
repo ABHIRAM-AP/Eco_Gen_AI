@@ -47,6 +47,25 @@ from .schemas.schema import (
     SummaryReport,
 )
 
+try:
+    from ..policy_filter.policy import (
+        Policy,
+        build_filtered_event_query,
+        filter_events,
+        get_company_policy,
+        load_policy,
+        require_output,
+    )
+except ImportError:
+    from src.policy_filter.policy import (
+        Policy,
+        build_filtered_event_query,
+        filter_events,
+        get_company_policy,
+        load_policy,
+        require_output,
+    )
+
 app = FastAPI(
     title="EcoGen-AI Analytical Engine",
     description=(
@@ -97,12 +116,22 @@ def _get_hardware_install_date(event: InferenceEvent, db: Session) -> Optional[d
     return snapshot.hardware_install_date if snapshot else None
 
 
-def _build_event_analytics(event: InferenceEvent, db: Session) -> EventAnalytics:
+def _load_events(
+    db: Session,
+    policy: Policy,
+    start: Optional[datetime] = None,
+    end: Optional[datetime] = None,
+):
+    """Fetch filtered InferenceEvent rows and return transient masked copies."""
+    return filter_events(build_filtered_event_query(db, policy, start, end).all(), policy)
+
+
+def _build_event_analytics(event, db: Session, policy: Policy) -> EventAnalytics:
     """
-    Full analytics pipeline for a single InferenceEvent.
+    Full analytics pipeline for a single InferenceEvent, gated by Policy.
     """
-    idle_power_w = _get_idle_power(event, db)
-    hw_install_date = _get_hardware_install_date(event, db)
+    idle_power_w = _get_idle_power(event, db) if policy.flags.enable_idle_baseline else 0.0
+    hw_install_date = _get_hardware_install_date(event, db) if policy.outputs.scope3 else None
 
     energy = compute_energy(
         event_id=event.id,
@@ -120,7 +149,7 @@ def _build_event_analytics(event: InferenceEvent, db: Session) -> EventAnalytics
     carbon = compute_carbon(
         energy=energy,
         carbon_intensity=event.carbon_intensity,
-        gpu_model=event.gpu_model,
+        gpu_model=event.gpu_model if policy.outputs.scope3 else None,
         runtime_sec=event.runtime_sec,
         hardware_install_date=hw_install_date,
     )
@@ -131,7 +160,7 @@ def _build_event_analytics(event: InferenceEvent, db: Session) -> EventAnalytics
     gco2eq_per_1k_tokens: Optional[float] = None
     energy_per_token_uj: Optional[float] = None
 
-    if tokens_total > 0 and energy.energy_kwh > 0:
+    if policy.flags.enable_token_efficiency and tokens_total > 0 and energy.energy_kwh > 0:
         tokens_per_kwh = round(tokens_total / energy.energy_kwh, 2)
         gco2eq_per_1k_tokens = round((carbon.total_gco2eq / tokens_total) * 1000, 6)
         # 1 kWh = 3.6×10^9 μJ
@@ -151,7 +180,7 @@ def _build_event_analytics(event: InferenceEvent, db: Session) -> EventAnalytics
         tokens_per_kwh=tokens_per_kwh,
         gco2eq_per_1k_tokens=gco2eq_per_1k_tokens,
         energy_per_token_uj=energy_per_token_uj,
-        cost_usd=event.cost_usd,
+        cost_usd=event.cost_usd if policy.flags.enable_cost_tracking else None,
     )
 
 
@@ -179,8 +208,18 @@ def health_check():
     }
 
 
+@app.get("/policy", response_model=Policy, tags=["Policy"])
+def get_active_policy(policy: Policy = Depends(get_company_policy)):
+    """Return the active company policy profile."""
+    return policy
+
+
 @app.get("/event/{event_id}", response_model=EventAnalytics, tags=["Per-Event Analytics"])
-def get_event_analytics(event_id: int, db: Session = Depends(get_database)):
+def get_event_analytics(
+    event_id: int,
+    db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
+):
     """
     Full energy and carbon breakdown for a single InferenceEvent.
 
@@ -192,7 +231,11 @@ def get_event_analytics(event_id: int, db: Session = Depends(get_database)):
     event = db.query(InferenceEvent).filter(InferenceEvent.id == event_id).first()
     if not event:
         raise HTTPException(status_code=404, detail=f"InferenceEvent {event_id} not found.")
-    return _build_event_analytics(event, db)
+    filtered = filter_events([event], policy)
+    if not filtered:
+        raise HTTPException(status_code=404, detail="Event not available under this policy.")
+    event = filtered[0]
+    return _build_event_analytics(event, db, policy)
 
 
 @app.get("/summary", response_model=SummaryReport, tags=["Platform Summary"])
@@ -200,24 +243,20 @@ def get_summary(
     start: Optional[datetime] = Query(None, description="Filter events from this timestamp (ISO 8601)."),
     end: Optional[datetime] = Query(None, description="Filter events up to this timestamp (ISO 8601)."),
     db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
 ):
     """
     Platform-wide aggregate snapshot of energy and carbon consumption.
 
     Optionally filter by date range using `start` and `end` query parameters.
     """
-    query = db.query(InferenceEvent)
-    if start:
-        query = query.filter(InferenceEvent.timestamp >= start)
-    if end:
-        query = query.filter(InferenceEvent.timestamp <= end)
-
-    events = query.order_by(InferenceEvent.timestamp.asc()).all()
+    require_output(policy, "summary")
+    events = _load_events(db, policy, start, end)
 
     if not events:
         raise HTTPException(status_code=404, detail="No events found for the given filters.")
 
-    analytics = [_build_event_analytics(ev, db) for ev in events]
+    analytics = [_build_event_analytics(ev, db, policy) for ev in events]
 
     total_energy = sum(a.energy.energy_kwh for a in analytics)
     total_carbon = sum(a.carbon.total_gco2eq for a in analytics)
@@ -258,6 +297,7 @@ def get_benchmarks(
     start: Optional[datetime] = Query(None),
     end: Optional[datetime] = Query(None),
     db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
 ):
     """
     Per-task-type energy and carbon benchmarks.
@@ -266,17 +306,13 @@ def get_benchmarks(
     (avg, min, max, p50, p95) for energy and carbon.
     Task types include: `text-generation`, `image-generation`, `fine-tuning`, etc.
     """
-    query = db.query(InferenceEvent)
-    if start:
-        query = query.filter(InferenceEvent.timestamp >= start)
-    if end:
-        query = query.filter(InferenceEvent.timestamp <= end)
-    events = query.all()
+    require_output(policy, "benchmarks")
+    events = _load_events(db, policy, start, end)
 
     if not events:
         raise HTTPException(status_code=404, detail="No events found.")
 
-    analytics = [_build_event_analytics(ev, db) for ev in events]
+    analytics = [_build_event_analytics(ev, db, policy) for ev in events]
     return compute_benchmark_report(analytics)
 
 
@@ -286,23 +322,20 @@ def get_model_rankings(
     end: Optional[datetime] = Query(None),
     limit: int = Query(20, ge=1, le=100, description="Max number of models to return."),
     db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
 ):
     """
     Model efficiency rankings sorted by average carbon per event (ascending).
 
     The most carbon-efficient model appears first.
     """
-    query = db.query(InferenceEvent)
-    if start:
-        query = query.filter(InferenceEvent.timestamp >= start)
-    if end:
-        query = query.filter(InferenceEvent.timestamp <= end)
-    events = query.all()
+    require_output(policy, "by_model")
+    events = _load_events(db, policy, start, end)
 
     if not events:
         raise HTTPException(status_code=404, detail="No events found.")
 
-    analytics = [_build_event_analytics(ev, db) for ev in events]
+    analytics = [_build_event_analytics(ev, db, policy) for ev in events]
     rankings = compute_model_rankings(analytics)
     return rankings[:limit]
 
@@ -312,22 +345,19 @@ def get_provider_comparison(
     start: Optional[datetime] = Query(None),
     end: Optional[datetime] = Query(None),
     db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
 ):
     """
     Cross-provider energy and carbon comparison.
     e.g., gemini cloud inference vs. self-hosted ollama.
     """
-    query = db.query(InferenceEvent)
-    if start:
-        query = query.filter(InferenceEvent.timestamp >= start)
-    if end:
-        query = query.filter(InferenceEvent.timestamp <= end)
-    events = query.all()
+    require_output(policy, "by_provider")
+    events = _load_events(db, policy, start, end)
 
     if not events:
         raise HTTPException(status_code=404, detail="No events found.")
 
-    analytics = [_build_event_analytics(ev, db) for ev in events]
+    analytics = [_build_event_analytics(ev, db, policy) for ev in events]
     return compute_provider_comparison(analytics)
 
 
@@ -336,6 +366,7 @@ def get_department_attribution(
     start: Optional[datetime] = Query(None),
     end: Optional[datetime] = Query(None),
     db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
 ):
     """
     Carbon and energy attribution by department/cost center.
@@ -343,17 +374,13 @@ def get_department_attribution(
     Sorted by total carbon (highest emitting department first).
     Includes each department's share (%) of total platform carbon footprint.
     """
-    query = db.query(InferenceEvent)
-    if start:
-        query = query.filter(InferenceEvent.timestamp >= start)
-    if end:
-        query = query.filter(InferenceEvent.timestamp <= end)
-    events = query.all()
+    require_output(policy, "by_department")
+    events = _load_events(db, policy, start, end)
 
     if not events:
         raise HTTPException(status_code=404, detail="No events found.")
 
-    analytics = [_build_event_analytics(ev, db) for ev in events]
+    analytics = [_build_event_analytics(ev, db, policy) for ev in events]
     return compute_department_attribution(analytics)
 
 
@@ -363,6 +390,7 @@ def get_carbon_trend(
     end: Optional[datetime] = Query(None),
     limit: int = Query(200, ge=1, le=1000),
     db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
 ):
     """
     Time-series of carbon intensity values across events.
@@ -370,20 +398,16 @@ def get_carbon_trend(
     Useful for identifying greener grid windows or detecting carbon spikes.
     Results are ordered chronologically (oldest first).
     """
-    query = db.query(InferenceEvent).filter(
-        InferenceEvent.carbon_intensity.isnot(None)
-    )
-    if start:
-        query = query.filter(InferenceEvent.timestamp >= start)
-    if end:
-        query = query.filter(InferenceEvent.timestamp <= end)
-
-    events = query.order_by(InferenceEvent.timestamp.asc()).limit(limit).all()
+    require_output(policy, "carbon_trend")
+    events = [
+        ev for ev in _load_events(db, policy, start, end)
+        if ev.carbon_intensity is not None
+    ][:limit]
 
     if not events:
         raise HTTPException(status_code=404, detail="No events with carbon intensity data found.")
 
-    analytics = [_build_event_analytics(ev, db) for ev in events]
+    analytics = [_build_event_analytics(ev, db, policy) for ev in events]
     trend_points = compute_carbon_trend(analytics)
 
     # Enrich with region from the original event
@@ -395,22 +419,31 @@ def get_carbon_trend(
 
 
 @app.post("/simulate", response_model=SimulationResult, tags=["What-If Simulation"])
-def simulate(request: SimulationRequest, db: Session = Depends(get_database)):
+def simulate(
+    request: SimulationRequest,
+    db: Session = Depends(get_database),
+    policy: Policy = Depends(get_company_policy),
+):
     """
     What-if simulation: compare original event metrics against an alternative scenario.
 
     Swap any combination of: model, GPU, num_gpus, batch_size, region, PUE, carbon_intensity.
     Returns original vs. simulated energy/carbon and percentage reductions.
     """
+    require_output(policy, "simulate")
     event = db.query(InferenceEvent).filter(InferenceEvent.id == request.base_event_id).first()
     if not event:
         raise HTTPException(
             status_code=404,
             detail=f"InferenceEvent {request.base_event_id} not found."
         )
+    filtered = filter_events([event], policy)
+    if not filtered:
+        raise HTTPException(status_code=404, detail="Event not available under this policy.")
+    event = filtered[0]
 
-    idle_power_w = _get_idle_power(event, db)
-    hw_install_date = _get_hardware_install_date(event, db)
+    idle_power_w = _get_idle_power(event, db) if policy.flags.enable_idle_baseline else 0.0
+    hw_install_date = _get_hardware_install_date(event, db) if policy.outputs.scope3 else None
 
     # ── Original analytics ────────────────────────────────────────────────
     orig_energy = compute_energy(
@@ -428,7 +461,7 @@ def simulate(request: SimulationRequest, db: Session = Depends(get_database)):
     orig_carbon = compute_carbon(
         energy=orig_energy,
         carbon_intensity=event.carbon_intensity,
-        gpu_model=event.gpu_model,
+        gpu_model=event.gpu_model if policy.outputs.scope3 else None,
         runtime_sec=event.runtime_sec,
         hardware_install_date=hw_install_date,
     )
@@ -467,7 +500,7 @@ def simulate(request: SimulationRequest, db: Session = Depends(get_database)):
     sim_carbon = compute_carbon(
         energy=sim_energy,
         carbon_intensity=sim_carbon_intensity,
-        gpu_model=sim_gpu_model,
+        gpu_model=sim_gpu_model if policy.outputs.scope3 else None,
         runtime_sec=sim_runtime,
         hardware_install_date=hw_install_date,
     )

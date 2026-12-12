@@ -1,0 +1,40 @@
+{
+  "name": "default",
+  "row_filters": {
+    "departments": [],
+    "models": [],
+    "providers": [],
+    "regions": [],
+    "task_types": [],
+    "exclude_departments": [],
+    "exclude_models": [],
+    "exclude_providers": [],
+    "exclude_regions": [],
+    "exclude_task_types": []
+  },
+  "mask_fields": [],
+  "outputs": {
+    "energy": true,
+    "scope2": true,
+    "scope3": true,
+    "summary": true,
+    "benchmarks": true,
+    "by_model": true,
+    "by_provider": true,
+    "by_department": true,
+    "carbon_trend": true,
+    "simulate": true
+  },
+  "flags": {
+    "enable_idle_baseline": true,
+    "enable_token_efficiency": true,
+    "enable_cost_tracking": true
+  },
+  "methods": {
+    "allow_tier2": true,
+    "pue_override": null,
+    "carbon_intensity_override": null
+  },
+  "department_carbon_budget_gco2eq": {}
+}
+

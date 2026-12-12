@@ -1,0 +1,42 @@
+{
+  "name": "strict_example",
+  "row_filters": {
+    "departments": ["research"],
+    "models": [],
+    "providers": ["ollama"],
+    "regions": [],
+    "task_types": [],
+    "exclude_departments": [],
+    "exclude_models": [],
+    "exclude_providers": [],
+    "exclude_regions": [],
+    "exclude_task_types": []
+  },
+  "mask_fields": ["use_case", "cost_usd"],
+  "outputs": {
+    "energy": true,
+    "scope2": true,
+    "scope3": false,
+    "summary": true,
+    "benchmarks": true,
+    "by_model": true,
+    "by_provider": true,
+    "by_department": true,
+    "carbon_trend": true,
+    "simulate": false
+  },
+  "flags": {
+    "enable_idle_baseline": true,
+    "enable_token_efficiency": false,
+    "enable_cost_tracking": true
+  },
+  "methods": {
+    "allow_tier2": false,
+    "pue_override": 1.3,
+    "carbon_intensity_override": null
+  },
+  "department_carbon_budget_gco2eq": {
+    "research": 50000
+  }
+}
+
