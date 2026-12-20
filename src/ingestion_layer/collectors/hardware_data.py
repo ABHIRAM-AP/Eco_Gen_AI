@@ -1,12 +1,12 @@
 import psutil
 import subprocess
 import time
-
+import requests
 
 def get_cpu_power_estimate() -> float:
     cpu_percent = psutil.cpu_percent(interval=0.5)
     assumed_tdp_watts = 65
-    return round((cpu_percent / 100) * assumed_tdp_watts, 2)
+    return round((cpu_percent / 100) * assumed_tdp_watts, 2) # Returns Estimated Power 
 
 
 def get_gpu_power_draw() -> float | None:
@@ -70,8 +70,6 @@ def post_hardware_snapshot(
     """
     Captures or accepts hardware power metrics (including idle baseline) and posts them to /ingest/hardware.
     """
-    import requests
-
     if power_draw_watts is None:
         gpu_power = get_gpu_power_draw()
         power_draw_watts = gpu_power if gpu_power is not None else get_cpu_power_estimate()

@@ -5,3 +5,6 @@ __pycache__/
 *.py[cod]
 .venv/
 venv
+test_*.csv
+out/
+out_full/
