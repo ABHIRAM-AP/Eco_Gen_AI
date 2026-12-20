@@ -1,0 +1,60 @@
+flowchart TD
+    %% User / Dashboard
+    subgraph User ["👤 User / Executive Dashboard"]
+        UI["📊 Web Dashboard (index.html)"]
+        UI -->|POST /ingest/event| LogEvent["➕ Log Inference Event"]
+        UI -->|POST /ingest/hardware| LogHardware["📸 Snapshot Hardware"]
+        UI -->|GET /analytics/summary| Summary["📈 Summary KPIs"]
+        UI -->|GET /analytics/benchmarks| Benchmarks["🏆 Task Benchmarks"]
+        UI -->|GET /analytics/simulate| Simulator["🔮 What-If Simulator"]
+    end
+
+    %% Layer 1
+    subgraph Layer1["Layer 1: Ingestion & Monitoring"]
+        dir1["src/ingestion_layer/"]
+        API1["FastAPI App (main.py)"]
+        EventAPI["POST /ingest/event"]
+        HardwareAPI["POST /ingest/hardware"]
+        Collectors["Collectors\ncarbon_api.py\ngen_ai_data.py\nhardware_data.py"]
+        Model["SQLAlchemy Models\nInferenceEvent, HardwareSnapshot"]
+        DB[("ecogen.db SQLite")]
+    end
+
+    %% Policy Layer
+    subgraph PolicyLayer["Policy Filter Layer"]
+        PolicyAPI["src/policy_filter/policy.py"]
+        PolicyJSON["policies/*.json\n(default.json, strict_example.json)"]
+    end
+
+    %% Layer 2
+    subgraph Layer2["Layer 2: Analytical Engine"]
+        dir2["src/analytical_engine/"]
+        API2["FastAPI App (main.py)"]
+        EnergyCalc["Energy Calculator\n(calculators/energy.py)"]
+        CarbonCalc["Carbon Calculator\n(calculators/carbon.py)"]
+        BenchCalc["Benchmark Engine\n(calculators/benchmarks.py)"]
+        GPUMap["GPU TDP & Embodied\nCarbon Registry\n(models/gpu_tdp_map.py)"]
+    end
+
+    %% Connections
+    LogEvent --> EventAPI
+    LogHardware --> HardwareAPI
+    EventAPI --> Collectors
+    Collectors --> DB
+    HardwareAPI --> DB
+    DB -->|raw event rows| API2
+    API2 --> PolicyAPI
+    PolicyAPI --> PolicyJSON
+    PolicyAPI -->|filter, mask, gate| API2
+    API2 --> EnergyCalc
+    API2 --> CarbonCalc
+    API2 --> BenchCalc
+    EnergyCalc --> GPUMap
+    CarbonCalc --> GPUMap
+
+    %% Styling
+    style User fill:#f9fafb,stroke:#374151,stroke-width:2px
+    style Layer1 fill:#dcfce7,stroke:#166534,stroke-width:2px
+    style PolicyLayer fill:#fef3c7,stroke:#d97706,stroke-width:2px
+    style Layer2 fill:#dbeafe,stroke:#1e40af,stroke-width:2px
+    style DB fill:#1f2937,stroke:#ef4444,stroke-width:2px
