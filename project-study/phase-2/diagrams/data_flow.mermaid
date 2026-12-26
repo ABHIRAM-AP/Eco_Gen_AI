@@ -1,0 +1,28 @@
+flowchart LR
+    subgraph "Workflow A: Ingestion to Analytics"
+        direction LR
+        A1["POST /ingest/event"] --> A2["Apply defaults"]
+        A2 --> A3["Carbon intensity lookup"]
+        A3 --> A4["Persist to ecogen.db"]
+        A4 --> A5["GET /analytics/event/{id}"]
+        A5 --> A6["Policy filter"]
+        A6 --> A7["Energy calc (Tier 1/2)"]
+        A7 --> A8["Carbon calc (Scope 2/3)"]
+        A8 --> A9["Return EventAnalytics JSON"]
+    end
+
+    subgraph "Workflow B: Standalone Optimization Routing"
+        direction LR
+        B1["route(request)"] --> B2["Load policy"]
+        B2 --> B3["Classify complexity"]
+        B3 --> B4["Enumerate candidates"]
+        B4 --> B5["Predict runtime/energy"]
+        B5 --> B6["Forecast carbon"]
+        B6 --> B7["Apply constraints"]
+        B7 --> B8["Select lowest-carbon"]
+        B8 --> B9["Return RouteDecision"]
+    end
+
+    style A4 fill:#ddd
+    style A5 fill:#ddd
+    style B1 fill:#ccc,stroke-dasharray:5 5

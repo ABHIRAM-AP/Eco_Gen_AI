@@ -9,4 +9,4 @@ test_*.csv
 out/
 out_full/
 src/optimization_layer/models/
-src/optimization_layer/reports/
+.pytest_cache

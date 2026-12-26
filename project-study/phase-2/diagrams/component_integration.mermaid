@@ -1,0 +1,53 @@
+graph TD
+    subgraph "Root Application"
+        root["main.py (root_app)"]:::root
+    end
+
+    subgraph "Layer 1: Ingestion"
+        IL["ingestion_app"]:::layer
+    end
+
+    subgraph "Layer 2: Analytics"
+        AE["analytics_app"]:::layer
+    end
+
+    subgraph "Policy"
+        PF["policy_filter/policy.py"]:::policy
+        RP["router/policy.py"]:::policy
+    end
+
+    subgraph "Optimization (Standalone)"
+        OPT["classifier + predictor + forecaster + router"]:::opt
+    end
+
+    subgraph "Synthetic Data"
+        SDG["Synthetic_Data_Generator/"]:::synth
+    end
+
+    subgraph "Database"
+        DB[("ecogen.db")]:::db
+    end
+
+    subgraph "Frontend"
+        FE["static/index.html"]:::frontend
+    end
+
+    root -->|mounts| IL
+    root -->|mounts| AE
+    root -->|serves| FE
+
+    IL -->|writes| DB
+    AE -->|reads| DB
+    AE -->|Depends| PF
+    OPT -->|reads files| RP
+    OPT -->|reads| SDG
+
+    FE -->|HTTP API| root
+
+    classDef root fill:#f9f,stroke:#333,stroke-width:2px
+    classDef layer fill:#bfb,stroke:#333
+    classDef policy fill:#fbf,stroke:#333
+    classDef opt fill:#ccc,stroke:#333,stroke-dasharray:5 5
+    classDef synth fill:#fbf,stroke:#333
+    classDef db fill:#ddd,stroke:#333
+    classDef frontend fill:#ffb,stroke:#333

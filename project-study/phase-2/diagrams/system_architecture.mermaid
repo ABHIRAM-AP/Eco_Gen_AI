@@ -1,0 +1,59 @@
+flowchart TB
+    subgraph "Root ASGI Server (uvicorn, port 8000)"
+        root["root_app: FastAPI (main.py)"]:::root
+    end
+
+    subgraph "Layer 1: Ingestion API (/ingest)"
+        ingest["ingestion_app: FastAPI"]:::layer
+    end
+
+    subgraph "Layer 2: Analytical Engine (/analytics)"
+        analytics["analytics_app: FastAPI"]:::layer
+    end
+
+    subgraph "Static Frontend"
+        frontend["index.html + app.js + charts.js"]:::frontend
+    end
+
+    subgraph "Database (ecogen.db, SQLite)"
+        db[("inference_events + hardware_snapshots")]:::db
+    end
+
+    subgraph "Policy Layer"
+        policies["policies/*.json"]:::policy
+    end
+
+    subgraph "Layer 3: Optimization (Standalone)"
+        opt["classifier + predictor + forecaster + router"]:::opt
+        models["*.joblib + *_metadata.json"]:::artifacts
+    end
+
+    subgraph "Synthetic Data Generator"
+        synth["generate.py / simulator.py / traffic.py"]:::synth
+        synth_out["out/ + out_full/ (CSVs)"]:::synth
+    end
+
+    root -->|mount /ingest| ingest
+    root -->|mount /analytics| analytics
+    root -->|/dashboard| frontend
+    root -->|/static| frontend
+
+    ingest -->|CRUD| db
+    analytics -->|queries| db
+    analytics -->|policy gating| policies
+
+    frontend -->|HTTP API calls| root
+
+    opt -->|reads| synth_out
+    opt -->|reads| policies
+    opt -->|loads| models
+    synth -->|generates| synth_out
+
+    classDef root fill:#f9f,stroke:#333,stroke-width:2px
+    classDef layer fill:#bfb,stroke:#333
+    classDef frontend fill:#ffb,stroke:#333
+    classDef db fill:#ddd,stroke:#333
+    classDef policy fill:#fbf,stroke:#333
+    classDef opt fill:#ccc,stroke:#333,stroke-dasharray:5 5
+    classDef artifacts fill:#ccc,stroke:#333,stroke-dasharray:5 5
+    classDef synth fill:#fbf,stroke:#333

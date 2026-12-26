@@ -1,0 +1,39 @@
+flowchart TB
+    subgraph "ecogen.db (SQLite)"
+        subgraph "Table: inference_events"
+            ev1["event_id: PK"]
+            ev2["model_name, task_type"]
+            ev3["tokens_in, tokens_out, runtime_sec"]
+            ev4["power_draw_watts, carbon_intensity"]
+            ev5["region, provider, pue, gpu_model"]
+            ev6["num_gpus_used, batch_size, cost_usd"]
+            ev7["department, use_case, param_count_b"]
+            ev8["active_param_count_b, timestamp"]
+        end
+        subgraph "Table: hardware_snapshots"
+            hw1["snapshot_id: PK"]
+            hw2["device_id, power_draw_watts"]
+            hw3["gpu_util_pct, temp_c"]
+            hw4["idle_power_baseline_w, install_date"]
+            hw5["timestamp"]
+        end
+    end
+
+    subgraph "Layer 1: Ingestion (writes)"
+        IL["log_event() -> add/commit/refresh"]:::write
+    end
+    subgraph "Layer 2: Analytics (reads)"
+        AE["db.query(InferenceEvent), db.query(HardwareSnapshot)"]:::read
+    end
+
+    IL -->|writes rows| ev1
+    AE -->|queries rows| ev1
+    AE -->|queries idle_power| hw4
+
+    subgraph "Synthetic Data (separate, CSV only)"
+        synth["out_full/events.csv, prompts.csv, carbon_series.csv"]:::synth
+    end
+
+    classDef write fill:#fbb,stroke:#333
+    classDef read fill:#bbf,stroke:#333
+    classDef synth fill:#ccc,stroke:#333,stroke-dasharray:5 5

@@ -1,0 +1,34 @@
+graph TD
+    A["python main.py or uvicorn main:root_app"]:::entry
+    A --> B["Load .env (line 26)"]:::init
+    B --> C["Import src.ingestion_layer.main"]:::import
+    B --> D["Import src.analytical_engine.main"]:::import
+    C --> E["Create ingestion_app FastAPI instance"]:::app
+    D --> F["Create analytics_app FastAPI instance"]:::app
+    E --> G["root_app = FastAPI()"]:::app
+    F --> G
+    G --> H["Add CORS middleware"]:::middleware
+    H --> I["Register root routes: /, /dashboard"]:::route
+    I --> J["Mount /static, /ingest, /analytics"]:::mount
+    J --> K["Uvicorn starts ASGI server on port 8000"]:::server
+    K --> L["First request to /ingest/* triggers on_startup"]:::startup
+    L --> M["init_database() → create_all + migrate"]:::db
+
+    subgraph STANDALONE["Standalone Scripts (NOT mounted)"]
+        direction TB
+        N["train_all.py (ML training)"]:::standalone
+        O["evaluate_all.py (ML evaluation)"]:::standalone
+        P["demo_route.py (demo)"]:::standalone
+    end
+
+    classDef entry fill:#f9f,stroke:#333,stroke-width:2px
+    classDef init fill:#bbf,stroke:#333
+    classDef import fill:#fbf,stroke:#333
+    classDef app fill:#bfb,stroke:#333
+    classDef middleware fill:#ffb,stroke:#333
+    classDef route fill:#bff,stroke:#333
+    classDef mount fill:#fbb,stroke:#333
+    classDef server fill:#9f9,stroke:#333
+    classDef startup fill:#f99,stroke:#333
+    classDef db fill:#ddd,stroke:#333
+    classDef standalone fill:#ccc,stroke:#333,stroke-dasharray:5 5
