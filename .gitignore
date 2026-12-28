@@ -9,4 +9,5 @@ test_*.csv
 out/
 out_full/
 src/optimization_layer/models/
+*.joblib
 .pytest_cache
