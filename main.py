@@ -6,6 +6,7 @@ Mounts both layers as FastAPI sub-applications on a single ASGI server:
   /          → Root health check (this file)
   /ingest/*  → Layer 1: Ingestion & Monitoring
   /analytics/* → Layer 2: Analytical Engine
+  /optimize/*  → Layer 3: Optimization & Forecasting
 
 Run with:
     uv run uvicorn main:root_app --reload --port 8000
@@ -16,7 +17,7 @@ or:
 from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse
@@ -26,10 +27,11 @@ from starlette.staticfiles import StaticFiles
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
-STATIC_DIR = BASE_DIR / "static"
+FRONTEND_DIR = BASE_DIR / "frontend" / "dist"
 
 from src.ingestion_layer.main import app as ingestion_app
 from src.analytical_engine.main import app as analytics_app
+from src.optimization_layer.api import app as optimization_app
 
 # Root application
 root_app = FastAPI(
@@ -41,6 +43,7 @@ root_app = FastAPI(
         "| `/dashboard` | UI | Interactive Executive Dashboard |\n"
         "| `/ingest` | Layer 1 | Ingestion & Monitoring |\n"
         "| `/analytics` | Layer 2 | Analytical Engine (kWh, gCO2eq) |\n"
+        "| `/optimize` | Layer 3 | Optimization & Forecasting (carbon, latency/energy) |\n"
     ),
     version="2.0.0",
 )
@@ -72,14 +75,22 @@ def root_health():
                 "docs": "/analytics/docs",
                 "description": "Computes kWh, gCO2eq, benchmarks, and what-if simulations.",
             },
+            "layer3_optimization": {
+                "mount": "/optimize",
+                "docs": "/optimize/docs",
+                "description": "Predicts latency/energy and forecasts 24h regional carbon intensity.",
+            },
         },
     }
 
 
-@root_app.get("/dashboard", response_class=FileResponse, tags=["Dashboard"])
+@root_app.get("/dashboard", tags=["Dashboard"])
 def get_dashboard():
-    """Serves the interactive EcoGen-AI executive frontend dashboard."""
-    return FileResponse(STATIC_DIR / "index.html")
+    """Serves the interactive EcoGen-AI executive frontend dashboard (React build)."""
+    index = FRONTEND_DIR / "index.html"
+    if not index.exists():
+        raise HTTPException(status_code=404, detail="Frontend not built. Run `npm run build` in /frontend.")
+    return FileResponse(index)
 
 
 @root_app.get("/", tags=["Dashboard & Health"])
@@ -91,14 +102,32 @@ def root_endpoint(request: Request):
     """
     accept = request.headers.get("accept", "")
     if "text/html" in accept:
-        return FileResponse(STATIC_DIR / "index.html")
+        index = FRONTEND_DIR / "index.html"
+        if index.exists():
+            return FileResponse(index)
+        return root_health()
     return root_health()
 
 
-# Mount static assets & sub-applications
-root_app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+# Mount SPA assets & sub-applications
+if FRONTEND_DIR.exists():
+    root_app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
+
+
 root_app.mount("/ingest", ingestion_app)
 root_app.mount("/analytics", analytics_app)
+root_app.mount("/optimize", optimization_app)
+
+
+@root_app.get("/{full_path:path}", tags=["Dashboard SPA"])
+def spa_fallback(full_path: str, request: Request):
+    """SPA catch-all: serve index.html for client-side routes, 404 for other files."""
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept:
+        index = FRONTEND_DIR / "index.html"
+        if index.exists():
+            return FileResponse(index)
+    return root_health()
 
 
 if __name__ == "__main__":
