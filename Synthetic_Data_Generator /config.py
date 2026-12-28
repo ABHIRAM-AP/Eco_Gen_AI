@@ -157,7 +157,7 @@ class GeneratorConfig:
     seed: int = 42
 
     # Output
-    output_dir: str = "layer3/synthetic/out"
+    output_dir: str = "layer3/synthetic/out_full"
 
     # Realism injectors
     outlier_rate: float = 0.01  # ~1% cold-start latency spikes

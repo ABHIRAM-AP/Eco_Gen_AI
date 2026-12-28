@@ -147,7 +147,7 @@ def main(
     days: int = 90,
     seed: int = 42,
     start_date: str = "2026-09-14",
-    output_dir: str = "layer3/synthetic/out",
+    output_dir: str = "layer3/synthetic/out_full",
     to_db: Optional[str] = None,
     confirm: bool = False,
     prompt_pool: Optional[str] = None,
@@ -183,7 +183,7 @@ def cli() -> None:
     parser.add_argument("--days", type=int, default=90, help="Number of days to span")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     parser.add_argument("--start-date", type=str, default="2026-09-14", help="Start date (YYYY-MM-DD)")
-    parser.add_argument("--output-dir", type=str, default="layer3/synthetic/out", help="Output directory for CSV files")
+    parser.add_argument("--output-dir", type=str, default="layer3/synthetic/out_full", help="Output directory for CSV files")
     parser.add_argument("--to-db", type=str, default=None, help="SQLite database path to insert events into")
     parser.add_argument("--confirm", action="store_true", help="Confirm database insertion (required with --to-db)")
     parser.add_argument("--prompt-pool", type=str, default=None, help="Path to external prompt pool CSV")

@@ -345,7 +345,7 @@ def generate_plots(events_df: pd.DataFrame, prompts_df: pd.DataFrame, carbon_df:
     print(f"\nPlots saved to {output_dir}/")
 
 
-def validate(output_dir: str = "layer3/synthetic/out", config: Optional[GeneratorConfig] = None, check_determinism: bool = True) -> bool:
+def validate(output_dir: str = "layer3/synthetic/out_full", config: Optional[GeneratorConfig] = None, check_determinism: bool = True) -> bool:
     """Run all validation checks. Returns True if all pass."""
     print(f"Loading data from {output_dir}...")
     events_df, prompts_df, carbon_df = load_data(output_dir)
@@ -407,7 +407,7 @@ def main():
     """CLI entry point."""
     import argparse
     parser = argparse.ArgumentParser(description="Validate synthetic data")
-    parser.add_argument("--output-dir", default="layer3/synthetic/out", help="Directory with generated CSVs")
+    parser.add_argument("--output-dir", default="layer3/synthetic/out_full", help="Directory with generated CSVs")
     parser.add_argument("--no-determinism", action="store_true", help="Skip determinism check (faster)")
     args = parser.parse_args()
 

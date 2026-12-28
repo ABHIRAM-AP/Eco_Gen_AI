@@ -71,7 +71,7 @@ All defaults in `config.py`, overridable via CLI:
 | `--days` | 90 | Time span in days |
 | `--seed` | 42 | Random seed (fully reproducible) |
 | `--start-date` | 2026-09-14 | Start date (YYYY-MM-DD) |
-| `--output-dir` | layer3/synthetic/out | Output directory |
+| `--output-dir` | layer3/synthetic/out_full | Output directory |
 | `--to-db` | (none) | SQLite DB path to insert into |
 | `--confirm` | false | Required with `--to-db` |
 | `--prompt-pool` | (none) | Path to external prompt pool CSV |
