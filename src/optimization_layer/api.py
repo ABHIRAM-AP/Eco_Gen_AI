@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from .forecaster.forecaster import DEFAULT_CARBON_CSV, forecast, greenest_hour, load_carbon
 from .predictor.features import build_feature_frame, compute_tokens_out_avg, load_events, split_by_time
 from .predictor.predictor import train
+from .router.router import RouterRequest, RouterResponse, route as route_job
 
 app = FastAPI(
     title="EcoGen-AI Layer 3 Optimization",
@@ -170,7 +171,7 @@ def _build_predict_row(req: PredictRequest, payload: dict) -> pd.DataFrame:
         ("gpu_model", "gpu"),
         ("region", "region"),
     ]:
-        dummies = pd.get_dummies(df[col], prefix=prefix, drop_first=True)
+        dummies = pd.get_dummies(df[col], prefix=prefix)
         X = pd.concat([X, dummies], axis=1)
 
     # Align to training columns; fill any missing dummy column with 0.
@@ -292,6 +293,12 @@ def train_predictor(req: TrainPredictorRequest):
             for fam, res in results.items()
         },
     }
+
+
+@app.post("/route", response_model=RouterResponse, tags=["Router"])
+def route_endpoint(req: RouterRequest):
+    """Recommend a (model, region, time) route for an inference job."""
+    return route_job(req)
 
 
 @app.post("/predict", response_model=PredictResponse, tags=["Predictor"])

@@ -47,6 +47,20 @@ export default function Optimization() {
   const [predErr, setPredErr] = useState(null);
   const [predicting, setPredicting] = useState(false);
 
+  const [routeForm, setRouteForm] = useState({
+    task_type: "chat",
+    tokens_in: "512",
+    urgent: false,
+    deadline_hours: "6",
+    max_latency_sec: "",
+    region: "",
+    model_name: "",
+    policy_name: "default",
+  });
+  const [routeResult, setRouteResult] = useState(null);
+  const [routeErr, setRouteErr] = useState(null);
+  const [routing, setRouting] = useState(false);
+
   const checkHealth = async () => {
     setStatus("checking");
     try {
@@ -112,6 +126,33 @@ export default function Optimization() {
       setPredResult(null);
     } finally {
       setPredicting(false);
+    }
+  };
+
+  const runRoute = async (e) => {
+    e.preventDefault();
+    setRouting(true);
+    setRouteErr(null);
+    try {
+      const body = {
+        task_type: routeForm.task_type.trim() || "chat",
+        tokens_in: Number(routeForm.tokens_in) || 0,
+        urgent: !!routeForm.urgent,
+        policy_name: routeForm.policy_name.trim() || "default",
+      };
+      if (routeForm.deadline_hours.trim())
+        body.deadline_hours = Number(routeForm.deadline_hours);
+      if (routeForm.max_latency_sec.trim())
+        body.max_latency_sec = Number(routeForm.max_latency_sec);
+      if (routeForm.region.trim()) body.region = routeForm.region.trim();
+      if (routeForm.model_name.trim()) body.model_name = routeForm.model_name.trim();
+      const res = await optimize.route(body);
+      setRouteResult(res);
+    } catch (err) {
+      setRouteErr(err.message);
+      setRouteResult(null);
+    } finally {
+      setRouting(false);
     }
   };
 
@@ -431,6 +472,128 @@ export default function Optimization() {
                   <div className="kpi-value" style={{ fontSize: "1.35rem" }}>
                     {predResult.model_family}
                   </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title">Route Optimizer</h2>
+                <p className="card-subtitle">
+                  Recommend (model, region, time) via POST /optimize/route
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={runRoute}>
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="r-task">Task Type</label>
+                  <input
+                    id="r-task"
+                    value={routeForm.task_type}
+                    onChange={(e) => setRouteForm((f) => ({ ...f, task_type: e.target.value }))}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="r-tokens">Input Tokens</label>
+                  <input
+                    id="r-tokens"
+                    type="number"
+                    min="0"
+                    value={routeForm.tokens_in}
+                    onChange={(e) => setRouteForm((f) => ({ ...f, tokens_in: e.target.value }))}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="r-deadline">Deadline (hours)</label>
+                  <input
+                    id="r-deadline"
+                    type="number"
+                    min="1"
+                    value={routeForm.deadline_hours}
+                    onChange={(e) => setRouteForm((f) => ({ ...f, deadline_hours: e.target.value }))}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="r-maxlat">Max Latency (sec)</label>
+                  <input
+                    id="r-maxlat"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={routeForm.max_latency_sec}
+                    onChange={(e) => setRouteForm((f) => ({ ...f, max_latency_sec: e.target.value }))}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="r-region">Preferred Region</label>
+                  <input
+                    id="r-region"
+                    value={routeForm.region}
+                    onChange={(e) => setRouteForm((f) => ({ ...f, region: e.target.value }))}
+                    placeholder="Optional"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="r-model">Preferred Model</label>
+                  <input
+                    id="r-model"
+                    value={routeForm.model_name}
+                    onChange={(e) => setRouteForm((f) => ({ ...f, model_name: e.target.value }))}
+                    placeholder="Optional"
+                  />
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                  <input
+                    type="checkbox"
+                    checked={routeForm.urgent}
+                    onChange={(e) => setRouteForm((f) => ({ ...f, urgent: e.target.checked }))}
+                  />
+                  Urgent (first forecast hour)
+                </label>
+                <button type="submit" className="primary" disabled={routing}>
+                  {routing ? "Routing…" : "Recommend Route"}
+                </button>
+              </div>
+            </form>
+
+            {routeErr && (
+              <div className="error-banner" style={{ marginTop: "1rem", marginBottom: 0 }}>
+                {routeErr}
+              </div>
+            )}
+
+            {routeResult && (
+              <div className="kpi-strip" style={{ marginTop: "1rem", marginBottom: 0 }}>
+                <div className="kpi-cell">
+                  <div className="kpi-label">Recommended Model</div>
+                  <div className="kpi-value" style={{ fontSize: "1.1rem" }}>{routeResult.model}</div>
+                  <div className="kpi-sub">{routeResult.region}</div>
+                </div>
+                <div className="kpi-cell">
+                  <div className="kpi-label">Scheduled Time</div>
+                  <div className="kpi-value" style={{ fontSize: "1.1rem" }}>{fmtDateTime(routeResult.time)}</div>
+                  <div className="kpi-sub">{routeResult.latency_sec} sec latency</div>
+                </div>
+                <div className="kpi-cell">
+                  <div className="kpi-label">Energy / CO₂</div>
+                  <div className="kpi-value">
+                    {fmtNum(routeResult.energy_Wh, 4)} <span className="kpi-unit">Wh</span>
+                  </div>
+                  <div className="kpi-sub">{fmtNum(routeResult.co2_g, 4)} g CO₂</div>
+                </div>
+                <div className="kpi-cell">
+                  <div className="kpi-label">Saving vs Default</div>
+                  <div className="kpi-value">
+                    {fmtNum(routeResult.saving_vs_default_g, 4)} <span className="kpi-unit">g</span>
+                  </div>
+                  <div className="kpi-sub">{routeResult.reason}</div>
                 </div>
               </div>
             )}

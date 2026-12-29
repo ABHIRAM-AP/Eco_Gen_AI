@@ -54,4 +54,5 @@ export const optimize = {
   greenestHour: (region, hours = 24) => j(`/optimize/greenest-hour/${encodeURIComponent(region)}`, { query: { hours } }),
   currentCarbon: (region) => j(`/optimize/current-carbon/${encodeURIComponent(region)}`),
   predict: (body) => j("/optimize/predict", { method: "POST", body }),
+  route: (body) => j("/optimize/route", { method: "POST", body }),
 };
