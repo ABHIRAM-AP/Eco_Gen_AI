@@ -15,7 +15,35 @@ INFERENCE_EVENTS_COLUMNS = [
     ("use_case", "VARCHAR"),
     ("param_count_b", "FLOAT"),
     ("active_param_count_b", "FLOAT"),
+    ("company_id", "INTEGER"),
+    ("user_id", "INTEGER"),
 ]
+
+COMPANIES_TABLE = (
+    "CREATE TABLE IF NOT EXISTS companies ("
+    "id INTEGER PRIMARY KEY, "
+    "name TEXT NOT NULL, "
+    "created_at DATETIME DEFAULT CURRENT_TIMESTAMP"
+    ");"
+)
+
+ROLES_TABLE = (
+    "CREATE TABLE IF NOT EXISTS roles ("
+    "id INTEGER PRIMARY KEY, "
+    "name TEXT UNIQUE NOT NULL"
+    ");"
+)
+
+USERS_TABLE = (
+    "CREATE TABLE IF NOT EXISTS users ("
+    "id INTEGER PRIMARY KEY, "
+    "email TEXT UNIQUE NOT NULL, "
+    "password_hash TEXT NOT NULL, "
+    "company_id INTEGER NOT NULL REFERENCES companies(id), "
+    "role_id INTEGER NOT NULL REFERENCES roles(id), "
+    "created_at DATETIME DEFAULT CURRENT_TIMESTAMP"
+    ");"
+)
 
 HARDWARE_SNAPSHOTS_COLUMNS = [
     ("idle_power_baseline_w", "FLOAT"),
@@ -49,6 +77,22 @@ def run_migrations(db_path: str = "ecogen.db") -> list[str]:
     applied_migrations = []
 
     try:
+        # Create new tables: companies, roles, users
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='companies';")
+        if not cursor.fetchone():
+            cursor.execute(COMPANIES_TABLE)
+            applied_migrations.append("companies table")
+
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='roles';")
+        if not cursor.fetchone():
+            cursor.execute(ROLES_TABLE)
+            applied_migrations.append("roles table")
+
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='users';")
+        if not cursor.fetchone():
+            cursor.execute(USERS_TABLE)
+            applied_migrations.append("users table")
+
         # Check if tables exist
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='inference_events';")
         if cursor.fetchone():
