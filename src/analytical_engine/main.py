@@ -121,9 +121,10 @@ def _load_events(
     policy: Policy,
     start: Optional[datetime] = None,
     end: Optional[datetime] = None,
+    user_id: Optional[int] = None,
 ):
     """Fetch filtered InferenceEvent rows and return transient masked copies."""
-    return filter_events(build_filtered_event_query(db, policy, start, end).all(), policy)
+    return filter_events(build_filtered_event_query(db, policy, start, end, user_id=user_id).all(), policy)
 
 
 def _build_event_analytics(event, db: Session, policy: Policy) -> EventAnalytics:
@@ -242,16 +243,18 @@ def get_event_analytics(
 def get_summary(
     start: Optional[datetime] = Query(None, description="Filter events from this timestamp (ISO 8601)."),
     end: Optional[datetime] = Query(None, description="Filter events up to this timestamp (ISO 8601)."),
+    user_id: Optional[int] = Query(None, description="Filter events by employee user ID."),
     db: Session = Depends(get_database),
     policy: Policy = Depends(get_company_policy),
 ):
     """
     Platform-wide aggregate snapshot of energy and carbon consumption.
 
-    Optionally filter by date range using `start` and `end` query parameters.
+    Optionally filter by date range using `start` and `end` query parameters,
+    or by employee using `user_id`.
     """
     require_output(policy, "summary")
-    events = _load_events(db, policy, start, end)
+    events = _load_events(db, policy, start, end, user_id=user_id)
 
     if not events:
         raise HTTPException(status_code=404, detail="No events found for the given filters.")
@@ -388,6 +391,7 @@ def get_department_attribution(
 def get_carbon_trend(
     start: Optional[datetime] = Query(None),
     end: Optional[datetime] = Query(None),
+    user_id: Optional[int] = Query(None, description="Filter events by employee user ID."),
     limit: int = Query(200, ge=1, le=1000),
     db: Session = Depends(get_database),
     policy: Policy = Depends(get_company_policy),
@@ -400,7 +404,7 @@ def get_carbon_trend(
     """
     require_output(policy, "carbon_trend")
     events = [
-        ev for ev in _load_events(db, policy, start, end)
+        ev for ev in _load_events(db, policy, start, end, user_id=user_id)
         if ev.carbon_intensity is not None
     ][:limit]
 

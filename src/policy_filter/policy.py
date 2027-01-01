@@ -198,11 +198,15 @@ def build_filtered_event_query(
     policy: Policy,
     start: Optional[datetime] = None,
     end: Optional[datetime] = None,
+    user_id: Optional[int] = None,
 ):
     """
     Build a SQLAlchemy query on InferenceEvent with include/exclude row filters,
-    optional date bounds, and `load_only` column projection.
+    optional date bounds, optional user_id filter, and `load_only` column projection.
     """
+    if user_id is not None and not hasattr(InferenceEvent, "user_id"):
+        from ..users import models as _user_models  # noqa: F401
+
     query = db.query(InferenceEvent).options(load_only(*_required_columns(policy)))
 
     rf = policy.row_filters
@@ -225,6 +229,8 @@ def build_filtered_event_query(
         query = query.filter(InferenceEvent.timestamp >= start)
     if end is not None:
         query = query.filter(InferenceEvent.timestamp <= end)
+    if user_id is not None:
+        query = query.filter(InferenceEvent.user_id == user_id)
 
     return query.order_by(InferenceEvent.timestamp.asc())
 

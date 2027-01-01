@@ -28,6 +28,8 @@ class User(Base):
     password_hash = Column(String, nullable=False)
     company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
     role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
+    first_name = Column(String, nullable=True)
+    last_name = Column(String, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
     company = relationship("Company", back_populates="users")

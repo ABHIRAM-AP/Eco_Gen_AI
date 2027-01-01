@@ -96,13 +96,17 @@ def log_hardware_auto(
 
 
 @app.get("/events", response_model=List[EventOut])
-def get_events(limit: int = 50, db: Session = Depends(get_database)):
-    return (
-        db.query(InferenceEvent)
-        .order_by(InferenceEvent.timestamp.desc())
-        .limit(limit)
-        .all()
-    )
+def get_events(
+    limit: int = 50,
+    user_id: Optional[int] = None,
+    db: Session = Depends(get_database),
+):
+    query = db.query(InferenceEvent)
+    if user_id is not None:
+        if not hasattr(InferenceEvent, "user_id"):
+            from ..users import models as _user_models  # noqa: F401
+        query = query.filter(InferenceEvent.user_id == user_id)
+    return query.order_by(InferenceEvent.timestamp.desc()).limit(limit).all()
 
 
 @app.get("/events/{event_id}", response_model=EventOut)
