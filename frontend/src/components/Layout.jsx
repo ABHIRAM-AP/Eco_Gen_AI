@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "./ThemeProvider.jsx";
 import { analytics } from "../api.js";
 
@@ -14,8 +14,25 @@ const NAV_ITEMS = [
 export function Layout({ children }) {
   const { dark, toggle } = useTheme();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [policyName, setPolicyName] = useState(null);
   const [apiStatus, setApiStatus] = useState("checking");
+  const [user, setUser] = useState(null);
+
+  // Check authentication on mount
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    const storedUser = localStorage.getItem("user");
+
+    if (!token || !storedUser) {
+      // Not authenticated - redirect to login
+      navigate("/", { replace: true });
+      return;
+    }
+
+    const parsedUser = JSON.parse(storedUser);
+    setUser(parsedUser);
+  }, [navigate]);
 
   useEffect(() => {
     analytics
@@ -31,6 +48,17 @@ export function Layout({ children }) {
   }, []);
 
   const isActive = (p) => pathname.startsWith(p);
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    navigate("/");
+  };
+
+  // Don't show layout for login page or when not authenticated
+  if (!user) {
+    return children;
+  }
 
   return (
     <div className="shell">
@@ -50,10 +78,34 @@ export function Layout({ children }) {
                 {item.label}
               </Link>
             ))}
+            {user?.role === "admin" && (
+              <Link
+                to="/admin"
+                className={pathname.startsWith("/admin") ? "current" : ""}
+              >
+                Admin Dashboard
+              </Link>
+            )}
+            {user?.role === "employee" && (
+              <Link
+                to="/employee"
+                className={pathname.startsWith("/employee") ? "current" : ""}
+              >
+                My Dashboard
+              </Link>
+            )}
           </nav>
         </div>
 
         <div className="sidebar-footer">
+          <div className="meta-block">
+            <span className="meta-label">User:</span>
+            <span className="meta-value">{user?.email || "—"}</span>
+          </div>
+          <div className="meta-block">
+            <span className="meta-label">Role:</span>
+            <span className="meta-value">{user?.role || "—"}</span>
+          </div>
           <div className="meta-block">
             <span className="meta-label">Policy Profile:</span>
             <span className="meta-value">{policyName ?? "—"}</span>
@@ -62,7 +114,7 @@ export function Layout({ children }) {
             <span className="meta-label">API Status:</span>
             <span className="meta-value">
               {apiStatus === "connected"
-                ? "Live (/analytics)"
+                ? "Live"
                 : apiStatus === "offline"
                 ? "Unreachable"
                 : "Checking…"}
@@ -70,6 +122,9 @@ export function Layout({ children }) {
           </div>
           <button className="theme-btn" onClick={toggle} type="button">
             {dark ? "Switch to Light" : "Switch to Dark"}
+          </button>
+          <button className="theme-btn" onClick={handleLogout} type="button">
+            Sign Out
           </button>
         </div>
       </aside>

@@ -7,6 +7,7 @@ Mounts both layers as FastAPI sub-applications on a single ASGI server:
   /ingest/*  → Layer 1: Ingestion & Monitoring
   /analytics/* → Layer 2: Analytical Engine
   /optimize/*  → Layer 3: Optimization & Forecasting
+  /auth/*    → Authentication & User Management
 
 Run with:
     uv run uvicorn main:root_app --reload --port 8000
@@ -17,9 +18,8 @@ or:
 from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.requests import Request
 from starlette.responses import FileResponse
 from starlette.staticfiles import StaticFiles
 
@@ -32,6 +32,7 @@ FRONTEND_DIR = BASE_DIR / "frontend" / "dist"
 from src.ingestion_layer.main import app as ingestion_app
 from src.analytical_engine.main import app as analytics_app
 from src.optimization_layer.api import app as optimization_app
+from src.auth.main import auth_app
 
 # Root application
 root_app = FastAPI(
@@ -44,8 +45,9 @@ root_app = FastAPI(
         "| `/ingest` | Layer 1 | Ingestion & Monitoring |\n"
         "| `/analytics` | Layer 2 | Analytical Engine (kWh, gCO2eq) |\n"
         "| `/optimize` | Layer 3 | Optimization & Forecasting (carbon, latency/energy) |\n"
+        "| `/auth` | Auth | JWT Authentication & User Management |\n"
     ),
-    version="2.0.0",
+    version="3.0.0",
 )
 
 # Enable CORS for local development and multi-origin requests
@@ -81,6 +83,10 @@ def root_health():
                 "description": "Predicts latency/energy and forecasts 24h regional carbon intensity.",
             },
         },
+        "auth": {
+            "mount": "/auth",
+            "endpoints": ["/auth/login", "/auth/me", "/auth/verify", "/auth/register"],
+        },
     }
 
 
@@ -114,6 +120,7 @@ if FRONTEND_DIR.exists():
     root_app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
 
 
+root_app.mount("/auth", auth_app)
 root_app.mount("/ingest", ingestion_app)
 root_app.mount("/analytics", analytics_app)
 root_app.mount("/optimize", optimization_app)

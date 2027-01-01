@@ -12,3 +12,5 @@ out_full/
 src/optimization_layer/models/
 *.joblib
 .pytest_cache
+*.csv
+ecogen.db.backup
