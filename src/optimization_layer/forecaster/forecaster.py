@@ -25,7 +25,7 @@ from sklearn.metrics import mean_absolute_error
 
 DEFAULT_CARBON_CSV = (
     Path(__file__).resolve().parents[3]
-    / "Synthetic_Data_Generator "
+    / "Synthetic_Data_Generator"
     / "out_full"
     / "carbon_series.csv"
 )

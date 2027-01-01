@@ -49,7 +49,7 @@ DEFAULT_MODEL_PATH = MODELS_DIR / "predictor.joblib"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVENTS_CSV = (
     REPO_ROOT
-    / "Synthetic_Data_Generator "
+    / "Synthetic_Data_Generator"
     / "out_full"
     / "events.csv"
 )
