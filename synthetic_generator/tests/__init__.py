@@ -1,1 +1,0 @@
-# Layer 3 Synthetic Tests
